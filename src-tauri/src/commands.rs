@@ -47,19 +47,23 @@ pub fn wake_device(mac: String, ip: String) -> Result<(), String> {
     Ok(())
 }
 
+// Async command — runs on Tauri's thread pool, never blocks the UI thread
 #[tauri::command]
-pub fn ping_device(ip: String) -> PingResult {
+pub async fn ping_device(ip: String) -> PingResult {
     let start = Instant::now();
 
-    #[cfg(target_os = "windows")]
-    let output = Command::new("ping").args(["-n", "1", "-w", "1000", &ip]).output();
-    #[cfg(not(target_os = "windows"))]
-    let output = Command::new("ping").args(["-c", "1", "-W", "1", &ip]).output();
+    let result = tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        return Command::new("ping").args(["-n", "1", "-w", "1000", &ip]).output();
+        #[cfg(not(target_os = "windows"))]
+        return Command::new("ping").args(["-c", "1", "-W", "1", &ip]).output();
+    }).await;
 
-    match output {
+    match result {
         Err(_) => PingResult { online: false, latency_ms: None },
-        Ok(out) if !out.status.success() => PingResult { online: false, latency_ms: None },
-        Ok(out) => {
+        Ok(Err(_)) => PingResult { online: false, latency_ms: None },
+        Ok(Ok(out)) if !out.status.success() => PingResult { online: false, latency_ms: None },
+        Ok(Ok(out)) => {
             let stdout = String::from_utf8_lossy(&out.stdout);
             let latency = parse_latency(&stdout)
                 .unwrap_or_else(|| start.elapsed().as_millis() as u64);

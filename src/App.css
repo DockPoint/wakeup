@@ -69,12 +69,13 @@ body {
   border-radius: var(--radius); padding: 16px;
   display: flex; flex-direction: column; gap: 14px;
   transition: border-color 0.2s, box-shadow 0.2s;
+  will-change: border-color, box-shadow;
 }
 .device-card:hover { border-color: var(--border-h); box-shadow: 0 4px 24px rgba(0,0,0,0.3); }
 
 .card-header { display: flex; align-items: center; gap: 8px; }
 .device-name { flex: 1; font-weight: 500; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+.card-actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; will-change: opacity; }
 .device-card:hover .card-actions { opacity: 1; }
 
 .card-meta {
@@ -121,6 +122,7 @@ body {
   padding: 9px; border-radius: var(--radius-sm);
   background: var(--accent); color: white; border: none; cursor: pointer;
   font-size: 0.85rem; font-weight: 500; transition: background 0.15s, transform 0.1s;
+  will-change: background;
 }
 .btn-wake:hover:not(:disabled) { background: var(--accent-h); }
 .btn-wake:active:not(:disabled) { transform: scale(0.97); }
@@ -192,3 +194,17 @@ body {
   border-radius: var(--radius-sm); padding: 8px 12px;
 }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+
+.spinner-sm {
+  width: 10px; height: 10px;
+  border: 2px solid rgba(100,116,139,0.4); border-top-color: var(--muted);
+  border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0;
+}
+
+.confirm-delete {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 0.75rem; color: var(--offline);
+  animation: fade-in 0.15s ease;
+}
+
+.btn-ping:disabled { opacity: 0.6; cursor: not-allowed; }
