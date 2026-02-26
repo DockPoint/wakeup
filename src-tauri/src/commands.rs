@@ -1,0 +1,107 @@
+use std::net::UdpSocket;
+use std::process::Command;
+use std::time::Instant;
+use serde::{Deserialize, Serialize};
+use tauri::Manager;
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub mac: String,
+    pub ip: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PingResult {
+    pub online: bool,
+    pub latency_ms: Option<u64>,
+}
+
+fn build_magic_packet(mac: &str) -> Result<Vec<u8>, String> {
+    let hex: String = mac.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    if hex.len() != 12 {
+        return Err(format!("Invalid MAC address: {}", mac));
+    }
+    let mac_bytes: Vec<u8> = (0..6)
+        .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap())
+        .collect();
+    let mut packet = vec![0xffu8; 6];
+    for _ in 0..16 {
+        packet.extend_from_slice(&mac_bytes);
+    }
+    Ok(packet)
+}
+
+#[tauri::command]
+pub fn wake_device(mac: String, ip: String) -> Result<(), String> {
+    let packet = build_magic_packet(&mac)?;
+    let parts: Vec<&str> = ip.split('.').collect();
+    if parts.len() != 4 {
+        return Err(format!("Invalid IP: {}", ip));
+    }
+    let broadcast = format!("{}.{}.{}.255", parts[0], parts[1], parts[2]);
+    let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
+    socket.set_broadcast(true).map_err(|e| e.to_string())?;
+    socket.send_to(&packet, format!("{}:9", broadcast)).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ping_device(ip: String) -> PingResult {
+    let start = Instant::now();
+
+    #[cfg(target_os = "windows")]
+    let output = Command::new("ping").args(["-n", "1", "-w", "1000", &ip]).output();
+    #[cfg(not(target_os = "windows"))]
+    let output = Command::new("ping").args(["-c", "1", "-W", "1", &ip]).output();
+
+    match output {
+        Err(_) => PingResult { online: false, latency_ms: None },
+        Ok(out) if !out.status.success() => PingResult { online: false, latency_ms: None },
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let latency = parse_latency(&stdout)
+                .unwrap_or_else(|| start.elapsed().as_millis() as u64);
+            PingResult { online: true, latency_ms: Some(latency) }
+        }
+    }
+}
+
+fn parse_latency(output: &str) -> Option<u64> {
+    for pattern in &["time=", "time<", "Average = "] {
+        if let Some(pos) = output.find(pattern) {
+            let rest = &output[pos + pattern.len()..];
+            let num: String = rest.chars()
+                .take_while(|c| c.is_ascii_digit() || *c == '.')
+                .collect();
+            if let Ok(ms) = num.parse::<f64>() {
+                return Some(ms as u64);
+            }
+        }
+    }
+    None
+}
+
+fn devices_path(app: &tauri::AppHandle) -> std::path::PathBuf {
+    app.path().app_data_dir().unwrap().join("devices.json")
+}
+
+#[tauri::command]
+pub fn load_devices(app: tauri::AppHandle) -> Vec<Device> {
+    let path = devices_path(&app);
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn save_devices(app: tauri::AppHandle, devices: Vec<Device>) -> Result<(), String> {
+    let path = devices_path(&app);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(&devices).map_err(|e| e.to_string())?;
+    std::fs::write(&path, json).map_err(|e| e.to_string())
+}
