@@ -188,6 +188,8 @@ body {
 .form-group input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
 .form-group input.monospace { font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace; letter-spacing: 0.05em; }
 .form-hint { font-size: 0.75rem; color: var(--muted); }
+.form-optional { font-size: 0.75rem; color: var(--muted); font-weight: 400; }
+.proxy-value { font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace; font-size: 0.8rem; color: var(--muted-2); }
 .form-error {
   font-size: 0.8rem; color: var(--offline);
   background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2);

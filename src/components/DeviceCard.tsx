@@ -19,7 +19,11 @@ export default function DeviceCard({ device, onEdit, onDelete }: Props) {
     setStatus('waking');
     setLatency(null);
     try {
-      await invoke('wake_device', { mac: device.mac, ip: device.ip });
+      if (device.proxy) {
+        await invoke('wake_via_proxy', { mac: device.mac, proxy: device.proxy });
+      } else {
+        await invoke('wake_device', { mac: device.mac, ip: device.ip });
+      }
       setTimeout(async () => {
         const result = await invoke<PingResult>('ping_device', { ip: device.ip });
         setStatus(result.online ? 'online' : 'offline');
@@ -89,6 +93,12 @@ export default function DeviceCard({ device, onEdit, onDelete }: Props) {
             )}
           </span>
         </div>
+        {device.proxy && (
+          <div className="meta-row">
+            <span className="meta-label">代理</span>
+            <span className="meta-value proxy-value">{device.proxy}</span>
+          </div>
+        )}
       </div>
 
       <div className="card-footer">

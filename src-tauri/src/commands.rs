@@ -1,6 +1,7 @@
 use std::net::UdpSocket;
 use std::process::Command;
 use std::time::Instant;
+use std::io::Write;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
@@ -45,6 +46,45 @@ pub fn wake_device(mac: String, ip: String) -> Result<(), String> {
     socket.set_broadcast(true).map_err(|e| e.to_string())?;
     socket.send_to(&packet, format!("{}:9", broadcast)).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+// Send WOL via proxy server using the original VB6 protocol:
+// TCP connect to host:port, send "INFO<MAC>" (no separators), then "QUIT"
+#[tauri::command]
+pub async fn wake_via_proxy(mac: String, proxy: String) -> Result<(), String> {
+    let mac_clean = mac.replace([':', '-', '.'], "").to_uppercase();
+    if mac_clean.len() != 12 {
+        return Err(format!("Invalid MAC address: {}", mac));
+    }
+
+    let proxy_addr = if proxy.contains(':') {
+        proxy.clone()
+    } else {
+        format!("{}:1001", proxy)
+    };
+
+    tokio::task::spawn_blocking(move || {
+        use std::net::TcpStream;
+        use std::time::Duration;
+
+        let mut stream = TcpStream::connect(&proxy_addr)
+            .map_err(|e| format!("Cannot connect to proxy {}: {}", proxy_addr, e))?;
+
+        stream.set_write_timeout(Some(Duration::from_secs(5)))
+            .map_err(|e| e.to_string())?;
+
+        // Original protocol: send "INFO" + 12-char MAC (no separators)
+        stream.write_all(format!("INFO{}", mac_clean).as_bytes())
+            .map_err(|e| format!("Send failed: {}", e))?;
+
+        // Give server a moment to process, then close
+        std::thread::sleep(Duration::from_millis(300));
+        let _ = stream.write_all(b"QUIT");
+
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // Async command — runs on Tauri's thread pool, never blocks the UI thread

@@ -20,6 +20,7 @@ export default function DeviceModal({ device, onSave, onClose }: Props) {
   const [name, setName] = useState(device?.name ?? '');
   const [mac, setMac] = useState(device?.mac ?? '');
   const [ip, setIp] = useState(device?.ip ?? '');
+  const [proxy, setProxy] = useState(device?.proxy ?? '');
   const [error, setError] = useState('');
 
   const validate = (): string => {
@@ -34,7 +35,7 @@ export default function DeviceModal({ device, onSave, onClose }: Props) {
   const handleSave = () => {
     const err = validate();
     if (err) { setError(err); return; }
-    onSave({ id: device?.id ?? generateId(), name: name.trim(), mac: mac.toUpperCase(), ip: ip.trim() });
+    onSave({ id: device?.id ?? generateId(), name: name.trim(), mac: mac.toUpperCase(), ip: ip.trim(), proxy: proxy.trim() || undefined });
   };
 
   return (
@@ -63,6 +64,12 @@ export default function DeviceModal({ device, onSave, onClose }: Props) {
           <input type="text" placeholder="192.168.1.100" value={ip}
             onChange={e => setIp(e.target.value)} className="monospace" />
           <span className="form-hint">广播地址将自动计算为 x.x.x.255</span>
+        </div>
+        <div className="form-group">
+          <label>代理服务器 <span className="form-optional">（可选）</span></label>
+          <input type="text" placeholder="192.168.105.11 或 192.168.105.11:1001" value={proxy}
+            onChange={e => setProxy(e.target.value)} className="monospace" />
+          <span className="form-hint">跨网段唤醒时填写，默认端口 1001</span>
         </div>
 
         {error && <div className="form-error">{error}</div>}
