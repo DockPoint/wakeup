@@ -64,12 +64,26 @@ pub async fn wake_via_proxy(mac: String, proxy: String) -> Result<(), String> {
     };
 
     tokio::task::spawn_blocking(move || {
-        use std::net::TcpStream;
+        use std::net::{TcpStream, SocketAddr};
         use std::time::Duration;
 
-        let mut stream = TcpStream::connect(&proxy_addr)
+        let remote_addr: SocketAddr = proxy_addr.parse()
+            .map_err(|e| format!("Invalid proxy address {}: {}", proxy_addr, e))?;
+
+        // Try to bind local port 1002 (matching original VB6 protocol: LocalPort=1002)
+        // Fall back to any available port if 1002 is in use
+        let socket = socket2::Socket::new(
+            socket2::Domain::IPV4,
+            socket2::Type::STREAM,
+            None,
+        ).map_err(|e| e.to_string())?;
+        socket.set_reuse_address(true).map_err(|e| e.to_string())?;
+        let local_addr: SocketAddr = "0.0.0.0:1002".parse().unwrap();
+        let _ = socket.bind(&local_addr.into()); // ignore error, fall back to random port
+        socket.connect(&remote_addr.into())
             .map_err(|e| format!("Cannot connect to proxy {}: {}", proxy_addr, e))?;
 
+        let mut stream: TcpStream = socket.into();
         stream.set_write_timeout(Some(Duration::from_secs(5)))
             .map_err(|e| e.to_string())?;
 
@@ -77,9 +91,10 @@ pub async fn wake_via_proxy(mac: String, proxy: String) -> Result<(), String> {
         stream.write_all(format!("INFO{}", mac_clean).as_bytes())
             .map_err(|e| format!("Send failed: {}", e))?;
 
-        // Give server a moment to process, then close
-        std::thread::sleep(Duration::from_millis(300));
+        // Wait for server to process, then send QUIT (matches VB6 Form_Unload)
+        std::thread::sleep(Duration::from_millis(500));
         let _ = stream.write_all(b"QUIT");
+        std::thread::sleep(Duration::from_millis(200));
 
         Ok::<(), String>(())
     })
